@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paste Board</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
@@ -25,6 +25,7 @@
     <div class="spacer"></div>
 
     <span id="liveDot" class="live" title="Live connection">●</span>
+    <button id="refreshBtn" class="github-only" title="Check for updates now">⟳ Refresh</button>
     <span id="roleBadge" class="badge">Read-only</span>
     <button id="unlockBtn" class="reader-only" title="Enter the write key to make this the input side">🔒 Unlock writing</button>
     <button id="lockBtn" class="writer-only" title="Forget the write key on this device">Lock</button>
@@ -66,8 +67,8 @@
 
   <dialog id="keyDialog">
     <form method="dialog" id="keyForm">
-      <h2>Unlock writing</h2>
-      <p>Only the input side can change boards. Enter the write key shown in the server console
+      <h2 id="keyTitle">Unlock writing</h2>
+      <p id="keyHelp">Only the input side can change boards. Enter the write key shown in the server console
         (or the <code>WRITE_KEY</code> you set). It is remembered on this device only.</p>
       <input id="keyInput" type="password" autocomplete="current-password" placeholder="Write key" required>
       <p id="keyError" class="error"></p>
@@ -80,7 +81,9 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/markdown.js"></script>
-  <script src="/app.js"></script>
+  <script src="config.js"></script>
+  <script src="markdown.js"></script>
+  <script src="backend.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

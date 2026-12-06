@@ -1,0 +1,57 @@
+# Deploys the Paste Board app (the public/ folder) to GitHub Pages.
+# GitHub Pages cannot run the Node server, so the deployed page stores boards in this
+# repository instead: one JSON file on the "pasteboard-data" branch, written by the
+# input side with a GitHub token. Pushes to that branch do not redeploy the site.
+name: Deploy Paste Board to GitHub Pages
+
+on:
+  push:
+    branches: ["claude/pensive-cerf-653vxd"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: node test.js
+
+      - name: Point the page at this repository
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          node -e 'const c = { backend: "github", owner: process.env.OWNER, repo: process.env.REPO, branch: "pasteboard-data", path: "boards.json" };
+            require("fs").writeFileSync("public/config.js", "window.PASTEBOARD_CONFIG = " + JSON.stringify(c) + ";\n")'
+          cat public/config.js
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./public
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -5,10 +5,26 @@ A self-hosted online pasteboard. Type or paste on one computer, press **Save**, 
 - **One input side, everything else is read-only.** Only a browser unlocked with the *write key* can create, edit, rename or delete boards. Every other visitor can only read and copy. The server enforces this, not only the page.
 - **Multiple boards.** The input side creates boards (＋ New), renames and deletes them. Every side switches between boards with the dropdown. Each board has its own link (`/#<board-id>`).
 - **Markdown preview.** Set a board to *Markdown* and it is rendered (headings, lists, task lists, tables, code blocks, quotes, links, images). Readers can switch between **Preview** and **Raw**. Raw HTML is shown as text, never run.
-- **Live.** Readers update automatically when the input side saves (Server-Sent Events). The green dot shows the live connection.
-- No dependencies: Node.js 18 or newer only. Data is kept in `data/boards.json`.
+- **Live.** Readers update automatically when the input side saves. The green dot shows the connection.
+- **Two ways to host:** on **GitHub Pages** with no server (boards are stored in this repository), or with the bundled **Node server** (no dependencies, Node.js 18+).
 
-## Run
+## Use it on GitHub Pages (no server)
+
+The workflow in `.github/workflows/deploy-pages.yml` publishes the app to GitHub Pages on every push to the default branch. GitHub Pages cannot run the Node server, so the deployed page keeps boards in this repository instead: one file, `boards.json`, on a separate `pasteboard-data` branch. Saving there does not redeploy the site.
+
+1. In the repository go to **Settings → Pages** and set **Source** to **GitHub Actions** (once).
+2. Open the site, for example `https://<owner>.github.io/paste-board/`.
+3. On the input computer, create a **fine-grained personal access token**: [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new). Under *Repository access* choose **Only select repositories** and pick this repository. Under *Permissions → Contents* choose **Read and write**.
+4. Click **🔒 Unlock writing** and paste the token. The browser keeps it and sends it only to GitHub. The first unlock creates the data branch and a `Default` board.
+
+Every other computer just opens the page: no login, read-only.
+
+- **Updates:** readers check for changes every 90 seconds, whenever you switch back to the tab, and when you click **⟳ Refresh**. GitHub allows 60 anonymous API calls an hour per IP address, which is why readers don't check more often. The input side checks every 10 seconds.
+- **Privacy:** the repository is public, so anyone can read the boards, both through the page and on the `pasteboard-data` branch. Don't paste secrets. Each save is a commit, so the branch also keeps the history.
+
+## Run your own server
+
+Instead of GitHub Pages you can run the bundled Node server. It gives instant updates and uses a write key instead of a GitHub token. `public/config.js` selects the server by default; the Pages workflow switches it to GitHub storage.
 
 ```bash
 npm start

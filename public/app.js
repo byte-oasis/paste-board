@@ -8,9 +8,13 @@
     viewSeg: $('viewSeg'), format: $('formatSelect'), status: $('status'), copy: $('copyBtn'), save: $('saveBtn'),
     panes: $('panes'), editor: $('editor'), preview: $('preview'), raw: $('raw'), meta: $('meta'),
     keyDialog: $('keyDialog'), keyForm: $('keyForm'), keyInput: $('keyInput'), keyError: $('keyError'), toast: $('toast'),
+    refresh: $('refreshBtn'),
   };
 
-  const KEY_STORE = 'pasteboard.writeKey';
+  const backend = window.PasteBackend.create();
+  const github = backend.mode === 'github';
+  document.body.classList.add('mode-' + backend.mode);
+  const KEY_STORE = github ? 'pasteboard.githubToken' : 'pasteboard.writeKey';
   const state = {
     key: localStorage.getItem(KEY_STORE) || '',
     writer: false,
@@ -20,14 +24,16 @@
     view: '',
   };
 
-  // ---------- api ----------
-  async function api(path, opts = {}) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (state.key) headers['X-Write-Key'] = state.key;
-    const res = await fetch(path, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
-    return data;
+  backend.setKey(state.key);
+
+  // Texts that differ between the Node server and GitHub Pages
+  if (github) {
+    $('keyTitle').textContent = 'Unlock writing with GitHub';
+    $('keyHelp').innerHTML = 'Only the input side can change boards. Paste a GitHub token that can write to ' +
+      '<b></b> (fine-grained token, <i>Contents: Read and write</i>, only this repository). ' +
+      'It is kept in this browser only and sent only to GitHub. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a token</a>';
+    $('keyHelp').querySelector('b').textContent = backend.repo;
+    el.keyInput.placeholder = 'github_pat_…';
   }
 
   // ---------- ui helpers ----------
@@ -47,6 +53,7 @@
 
   function setRole(writer) {
     state.writer = writer;
+    updateLiveTitle();
     document.body.classList.toggle('is-writer', writer);
     document.body.classList.toggle('is-reader', !writer);
     el.roleBadge.textContent = writer ? '✍️ Input side' : '👁 Read-only';
@@ -108,6 +115,34 @@
     document.title = (d ? '• ' : '') + (state.board ? state.board.name + ' — ' : '') + 'Paste Board';
   }
 
+  function updateLiveTitle(error) {
+    el.live.title = error ? 'Not connected: ' + error
+      : github ? `Checks for updates every ${backend.pollSeconds} seconds and when you return to this tab`
+      : 'Live connection';
+  }
+
+  function showEmpty() {
+    state.board = null;
+    el.editor.value = '';
+    renderBoards();
+    el.raw.textContent = '';
+    el.preview.className = 'pane preview md';
+    el.preview.innerHTML = '<p class="empty">No boards yet. Unlock writing on the input computer to create the first one.</p>';
+    el.meta.textContent = '';
+    markDirty(false);
+  }
+
+  // Load the board from the URL / last visit, or the first one. Creates "Default" for a writer with no boards.
+  async function openInitialBoard() {
+    if (!state.boards.length && state.writer) {
+      await backend.create({ name: 'Default', format: 'markdown' });
+      state.boards = await backend.list();
+    }
+    if (!state.boards.length) return showEmpty();
+    const want = location.hash.slice(1) || localStorage.getItem('pasteboard.board');
+    await loadBoard(state.boards.some((b) => b.id === want) ? want : state.boards[0].id);
+  }
+
   // ---------- board loading ----------
   function showBoard(b) {
     state.board = b;
@@ -126,12 +161,12 @@
       el.boardSelect.value = state.board.id;
       return;
     }
-    try { showBoard(await api('/api/boards/' + encodeURIComponent(id))); }
+    try { showBoard(await backend.get(id)); }
     catch (e) { toast('Could not load board: ' + e.message, true); }
   }
 
   async function refreshBoards() {
-    state.boards = await api('/api/boards');
+    state.boards = await backend.list();
     renderBoards();
   }
 
@@ -139,14 +174,13 @@
   async function save() {
     if (!state.writer || !state.board) return;
     try {
-      const b = await api('/api/boards/' + state.board.id, {
-        method: 'PUT', body: JSON.stringify({ content: el.editor.value, format: el.format.value }),
-      });
+      setStatus('Saving…');
+      const b = await backend.update(state.board.id, { content: el.editor.value, format: el.format.value });
       state.board = b;
       markDirty(false);
       renderMeta();
-      toast('Saved — other computers are updated');
-    } catch (e) { handleWriteError(e); }
+      toast(github ? 'Saved to GitHub — other computers pick it up within about a minute' : 'Saved — other computers are updated');
+    } catch (e) { markDirty(state.dirty); handleWriteError(e); }
   }
 
   async function newBoard() {
@@ -154,7 +188,7 @@
     if (!name || !name.trim()) return;
     if (state.dirty && !confirm('You have unsaved changes on this board. Discard them?')) return;
     try {
-      const b = await api('/api/boards', { method: 'POST', body: JSON.stringify({ name, format: 'markdown' }) });
+      const b = await backend.create({ name, format: 'markdown' });
       await refreshBoards();
       state.dirty = false;
       showBoard(b);
@@ -168,7 +202,7 @@
     const name = prompt('Rename board:', state.board.name);
     if (!name || !name.trim() || name.trim() === state.board.name) return;
     try {
-      const b = await api('/api/boards/' + state.board.id, { method: 'PUT', body: JSON.stringify({ name }) });
+      const b = await backend.update(state.board.id, { name });
       state.board.name = b.name;
       state.board.updatedAt = b.updatedAt;
       await refreshBoards();
@@ -181,7 +215,7 @@
     if (!state.board) return;
     if (!confirm(`Delete board “${state.board.name}”? This cannot be undone.`)) return;
     try {
-      await api('/api/boards/' + state.board.id, { method: 'DELETE' });
+      await backend.remove(state.board.id);
       state.dirty = false;
       await refreshBoards();
       await loadBoard(state.boards[0].id);
@@ -212,8 +246,9 @@
     if (e.status === 401) {
       localStorage.removeItem(KEY_STORE);
       state.key = '';
+      backend.setKey('');
       setRole(false);
-      toast('Write key rejected — this side is now read-only', true);
+      toast((github ? e.message + ' ' : 'Write key rejected. ') + 'This side is now read-only.', true);
     } else toast(e.message, true);
   }
 
@@ -229,21 +264,27 @@
     if (ev.submitter && ev.submitter.value === 'cancel') return;
     ev.preventDefault();
     const key = el.keyInput.value.trim();
-    const res = await fetch('/api/auth', { headers: { 'X-Write-Key': key } });
-    if (!res.ok) { el.keyError.textContent = 'Wrong key.'; el.keyInput.select(); return; }
+    el.keyError.textContent = 'Checking…';
+    const check = await backend.checkKey(key);
+    if (!check.ok) { el.keyError.textContent = check.error; el.keyInput.select(); return; }
     state.key = key;
     localStorage.setItem(KEY_STORE, key);
+    backend.setKey(key);
     el.keyDialog.close();
     if (state.board) { el.editor.value = state.board.content; el.format.value = state.board.format; }
     setRole(true);
     markDirty(false);
     toast('This device is now the input side');
+    if (!state.board) {
+      try { await refreshBoards(); await openInitialBoard(); } catch (e) { handleWriteError(e); }
+    }
   });
 
   el.lock.addEventListener('click', () => {
     if (state.dirty && !confirm('You have unsaved changes. Lock anyway and discard them?')) return;
     localStorage.removeItem(KEY_STORE);
     state.key = '';
+    backend.setKey('');
     if (state.board) el.editor.value = state.board.content;
     setRole(false);
     markDirty(false);
@@ -252,33 +293,32 @@
 
   // ---------- live updates ----------
   function connectEvents() {
-    const es = new EventSource('/api/events');
-    es.onopen = () => el.live.classList.add('on');
-    es.onerror = () => el.live.classList.remove('on');
-    es.addEventListener('boards', (ev) => {
-      state.boards = JSON.parse(ev.data);
-      renderBoards();
-    });
-    es.addEventListener('board', (ev) => {
-      const b = JSON.parse(ev.data);
-      if (!state.board || b.id !== state.board.id) return;
-      if (state.writer && state.dirty) return; // don't clobber local edits
-      const changed = b.content !== state.board.content;
-      showBoard(b);
-      if (changed && !state.writer) {
-        el.panes.classList.remove('flash');
-        void el.panes.offsetWidth;
-        el.panes.classList.add('flash');
-      }
-    });
-    es.addEventListener('deleted', async (ev) => {
-      const { id } = JSON.parse(ev.data);
-      if (state.board && state.board.id === id) {
-        state.dirty = false;
-        await refreshBoards();
-        if (state.boards.length) loadBoard(state.boards[0].id);
-        toast('This board was deleted', true);
-      }
+    backend.subscribe({
+      onLive(ok, error) { el.live.classList.toggle('on', ok); updateLiveTitle(ok ? '' : error); },
+      onBoards(boards) {
+        state.boards = boards;
+        renderBoards();
+        if (!state.board && boards.length) openInitialBoard();
+      },
+      onBoard(b) {
+        if (!state.board || b.id !== state.board.id) return;
+        if (state.writer && state.dirty) return; // don't clobber local edits
+        const changed = b.content !== state.board.content;
+        showBoard(b);
+        if (changed && !state.writer) {
+          el.panes.classList.remove('flash');
+          void el.panes.offsetWidth;
+          el.panes.classList.add('flash');
+        }
+      },
+      async onDeleted(id) {
+        if (state.board && state.board.id === id) {
+          state.dirty = false;
+          await refreshBoards();
+          if (state.boards.length) loadBoard(state.boards[0].id); else showEmpty();
+          toast('This board was deleted', true);
+        }
+      },
     });
   }
 
@@ -289,6 +329,7 @@
   el.deleteBoard.addEventListener('click', deleteBoard);
   el.unlock.addEventListener('click', openKeyDialog);
   el.copy.addEventListener('click', copyContent);
+  el.refresh.addEventListener('click', () => { backend.refresh(true); toast('Checking for updates…'); });
   el.save.addEventListener('click', save);
   el.viewSeg.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) setView(b.dataset.view); });
   el.format.addEventListener('change', () => { markDirty(true); renderOutput(); });
@@ -320,17 +361,14 @@
   (async function init() {
     let writer = false;
     if (state.key) {
-      const res = await fetch('/api/auth', { headers: { 'X-Write-Key': state.key } }).catch(() => null);
-      writer = !!(res && res.ok);
-      if (!writer) { localStorage.removeItem(KEY_STORE); state.key = ''; }
+      writer = (await backend.checkKey(state.key)).ok;
+      if (!writer) { localStorage.removeItem(KEY_STORE); state.key = ''; backend.setKey(''); }
     }
     setRole(writer);
     try {
       await refreshBoards();
-      const want = location.hash.slice(1) || localStorage.getItem('pasteboard.board');
-      const id = state.boards.some((b) => b.id === want) ? want : state.boards[0].id;
-      await loadBoard(id);
-    } catch (e) { toast('Could not reach the server: ' + e.message, true); }
+      await openInitialBoard();
+    } catch (e) { toast('Could not load boards: ' + e.message, true); }
     connectEvents();
   })();
 })();
