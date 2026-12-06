@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paste Board</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1 class="brand">📋 Paste Board</h1>
+
+    <label class="board-pick">
+      <span class="sr">Board</span>
+      <select id="boardSelect" aria-label="Select board"></select>
+    </label>
+
+    <div class="writer-only group">
+      <button id="newBoardBtn" title="Create a new board">＋ New</button>
+      <button id="renameBoardBtn" title="Rename this board">Rename</button>
+      <button id="deleteBoardBtn" class="danger" title="Delete this board">Delete</button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <span id="liveDot" class="live" title="Live connection">●</span>
+    <span id="roleBadge" class="badge">Read-only</span>
+    <button id="unlockBtn" class="reader-only" title="Enter the write key to make this the input side">🔒 Unlock writing</button>
+    <button id="lockBtn" class="writer-only" title="Forget the write key on this device">Lock</button>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="seg" role="tablist" id="viewSeg">
+        <button data-view="edit" class="writer-only">Edit</button>
+        <button data-view="split" class="writer-only">Split</button>
+        <button data-view="preview">Preview</button>
+        <button data-view="raw" class="reader-only">Raw</button>
+      </div>
+
+      <label class="writer-only fmt">
+        Format
+        <select id="formatSelect">
+          <option value="markdown">Markdown</option>
+          <option value="text">Plain text</option>
+        </select>
+      </label>
+
+      <div class="spacer"></div>
+
+      <span id="status" class="status"></span>
+      <button id="copyBtn" title="Copy the board content to the clipboard">📄 Copy</button>
+      <button id="saveBtn" class="writer-only primary" title="Save (Ctrl/⌘+S)">Save</button>
+    </div>
+
+    <div id="panes" class="panes">
+      <textarea id="editor" class="pane editor writer-only" spellcheck="false"
+        placeholder="Type or paste here, then press Save (Ctrl/⌘+S).&#10;Other computers opening this page will see it immediately."></textarea>
+      <div id="preview" class="pane preview md"></div>
+      <pre id="raw" class="pane raw"></pre>
+    </div>
+
+    <p class="meta" id="meta"></p>
+  </main>
+
+  <dialog id="keyDialog">
+    <form method="dialog" id="keyForm">
+      <h2>Unlock writing</h2>
+      <p>Only the input side can change boards. Enter the write key shown in the server console
+        (or the <code>WRITE_KEY</code> you set). It is remembered on this device only.</p>
+      <input id="keyInput" type="password" autocomplete="current-password" placeholder="Write key" required>
+      <p id="keyError" class="error"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary" id="keyOk">Unlock</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/markdown.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
