@@ -180,11 +180,21 @@
     }
     const cleanFiles = (list) => {
       if (!Array.isArray(list) || list.length > 100) throw err(400, 'Up to 100 files per board');
-      return list.map((f) => {
+      let total = 0;
+      const out = list.map((f) => {
         if (!f || !/^[\w.-]+\/[\w.-]+$/.test(f.repo) || typeof f.ref !== 'string' || !f.ref || f.ref.length > 200 ||
             typeof f.path !== 'string' || !f.path || f.path.length > 1000) throw err(400, 'Invalid file entry');
-        return { repo: f.repo, ref: f.ref, path: f.path };
+        const entry = { repo: f.repo, ref: f.ref, path: f.path };
+        if (f.content !== undefined) {
+          if (typeof f.content !== 'string' || f.content.length > 1000000) throw err(400, 'File snapshot too large');
+          total += f.content.length;
+          entry.content = f.content;
+          entry.fetchedAt = Number(f.fetchedAt) || Date.now();
+        }
+        return entry;
       });
+      if (total > 3000000) throw err(400, 'File snapshots too large for one board');
+      return out;
     };
     const cleanName = (n) => (typeof n === 'string' ? n.trim().slice(0, 80) : '');
 

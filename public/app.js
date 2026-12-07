@@ -31,6 +31,7 @@
     pane: el.filesPane,
     defaultRepo: backend.repo || '',
     getToken: () => (github ? state.key : ''),
+    isWriter: () => state.writer,
     toast,
     async onSave(list) {
       if (!state.writer || !state.board) throw new Error('Unlock writing first.');

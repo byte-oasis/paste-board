@@ -3,8 +3,13 @@
 // Write mode: a picker lists the files of a GitHub repository (scripts only by default)
 // and the writer ticks the ones to share. The selection is saved on the board as
 //   files: [{ repo: 'owner/name', ref: 'branch', path: 'dir/file.ext' }]
-// Read mode: the "Files" view loads every selected file from raw.githubusercontent.com
-// and shows it as plain text (never rendered or executed), with a copy button per file.
+// When the selection is saved, the input side also fetches each file's text and stores
+// it in the board ("snapshot": content + fetchedAt). Readers then get the text together
+// with the board and never contact GitHub themselves, so it works on networks that block
+// GitHub file downloads, and for private repositories.
+// Read mode: the "Files" view shows each file as plain text (never rendered or executed),
+// with a copy button per file. Entries without a snapshot (too large, binary, or saved by
+// an older version) are loaded live from raw.githubusercontent.com instead.
 //
 // Usage (see app.js):
 //   const files = PasteFiles.create({ pane, defaultRepo, getToken, onSave, toast });
@@ -20,6 +25,8 @@
   const SCRIPT_NAMES = new Set(['makefile', 'dockerfile', 'rakefile', 'gemfile', 'justfile', 'procfile', 'vagrantfile', 'jenkinsfile']);
   const MAX_SHOW = 512 * 1024; // characters shown per file
   const MAX_FILES = 100;
+  const MAX_SNAPSHOT = 1000000;      // characters stored per file
+  const MAX_SNAPSHOT_TOTAL = 3000000; // characters stored per board
 
   const isScript = (path) => {
     const name = path.split('/').pop().toLowerCase();
@@ -57,7 +64,7 @@
   }
 
   function create(opts) {
-    const { pane, getToken, onSave } = opts;
+    const { pane, getToken, onSave, isWriter } = opts;
     const toast = opts.toast || (() => {});
     let current = [];
     let shownKey = '';
@@ -65,6 +72,7 @@
 
     // ------------------------------------------------------------ read view
     function fetchFile(f) {
+      if (typeof f.content === 'string') return Promise.resolve({ text: f.content, snapshot: true });
       const url = rawUrl(f);
       if (!cache.has(url)) {
         cache.set(url, fetch(url, { cache: 'no-store' }).then(async (res) => {
@@ -73,7 +81,8 @@
           const text = await res.text();
           if (text.slice(0, 8000).includes('\u0000')) return { error: 'Binary file, not shown.' };
           return { text };
-        }).catch(() => ({ error: 'Could not reach GitHub.' })));
+        }).catch(() => ({ error: 'This computer could not download the file from GitHub (a network filter may block it). ' +
+          'Ask the input side to open the Files tab and click “⟳ Update from GitHub”, which stores the text in the board.' })));
       }
       return cache.get(url);
     }
@@ -93,7 +102,8 @@
       pane.append(h('div', { class: 'files-head' },
         h('span', {}, `${current.length} file${current.length === 1 ? '' : 's'} from GitHub, shown as plain text`),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'small', onclick: () => reload() }, '⟳ Reload'),
+        isWriter() ? h('button', { class: 'small', title: 'Fetch the latest text of every file and store it in the board', onclick: (ev) => updateSnapshots(ev.target) }, '⟳ Update from GitHub')
+          : h('button', { class: 'small', onclick: () => reload() }, '⟳ Reload'),
         copyAll));
 
       for (const f of current) {
@@ -117,7 +127,8 @@
           texts.set(keyOf(f), r.text);
           copy.disabled = false;
           const lines = r.text ? r.text.split('\n').length : 0;
-          info.textContent = `${lines.toLocaleString()} lines`;
+          info.textContent = `${lines.toLocaleString()} lines` + (r.snapshot && f.fetchedAt
+            ? ` · saved ${new Date(f.fetchedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ' · live from GitHub');
           body.textContent = r.text.length > MAX_SHOW
             ? r.text.slice(0, MAX_SHOW) + `\n\n… (${(r.text.length - MAX_SHOW).toLocaleString()} more characters; Copy gets the whole file)`
             : r.text || '(empty file)';
@@ -146,11 +157,12 @@
     let loadedRepo = '';
     let loadedRef = '';
 
-    async function gh(path) {
-      const headers = { Accept: 'application/vnd.github+json' };
+    async function gh(path, raw) {
+      const headers = { Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' };
       const tok = getToken && getToken();
       if (tok) headers.Authorization = 'Bearer ' + tok;
       const res = await fetch('https://api.github.com' + path, { headers, cache: 'no-store' });
+      if (raw && res.ok) return res.text();
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 404) throw new Error('Repository or branch not found (or it is private and no token is set).');
@@ -247,11 +259,53 @@
       ui.save.disabled = true;
       ui.msg.textContent = 'Saving…';
       try {
-        await onSave([...selected.values()]);
+        const list = await withSnapshots([...selected.values()], (msg) => (ui.msg.textContent = msg));
+        await onSave(list);
         dlg.close();
       } catch (e) {
         ui.msg.textContent = e.message;
       } finally { ui.save.disabled = false; }
+    }
+
+    // Fetch every file's text through the GitHub API (with the writer's token when there is one).
+    async function withSnapshots(list, progress) {
+      let total = 0;
+      const out = [];
+      const skipped = [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        const base = { repo: f.repo, ref: f.ref, path: f.path };
+        progress(`Fetching ${i + 1} of ${list.length}: ${f.path}`);
+        try {
+          const text = await gh(`/repos/${f.repo}/contents/${encPath(f.path)}?ref=${encodeURIComponent(f.ref)}`, true);
+          if (text.slice(0, 8000).includes('\u0000') || text.length > MAX_SNAPSHOT || total + text.length > MAX_SNAPSHOT_TOTAL) {
+            skipped.push(f.path);
+            out.push(base);
+            continue;
+          }
+          total += text.length;
+          out.push({ ...base, content: text, fetchedAt: Date.now() });
+        } catch (e) {
+          skipped.push(f.path);
+          out.push(base);
+        }
+      }
+      if (skipped.length) toast(`Not stored (too large, binary or unreadable), readers load these live: ${skipped.join(', ')}`, true);
+      return out;
+    }
+
+    async function updateSnapshots(btn) {
+      if (!current.length) return;
+      btn.disabled = true;
+      try {
+        const list = await withSnapshots(current.map((f) => ({ repo: f.repo, ref: f.ref, path: f.path })), (msg) => (btn.textContent = msg.split(':')[0] + '…'));
+        await onSave(list);
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⟳ Update from GitHub';
+      }
     }
 
     function openPicker(files) {

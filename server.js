@@ -19,7 +19,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'boards.json');
 const KEY_FILE = path.join(DATA_DIR, 'write-key.txt');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const MAX_BODY = 5 * 1024 * 1024; // 5 MiB per board
+const MAX_BODY = 10 * 1024 * 1024; // 10 MiB per request (board text plus stored script snapshots)
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -72,13 +72,22 @@ const findBoard = (id) => db.boards.find((b) => b.id === id);
 function cleanFiles(list) {
   if (!Array.isArray(list) || list.length > 100) return null;
   const out = [];
+  let total = 0;
   for (const f of list) {
     if (!f || typeof f.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(f.repo)) return null;
     if (typeof f.ref !== 'string' || !f.ref || f.ref.length > 200) return null;
     if (typeof f.path !== 'string' || !f.path || f.path.length > 1000) return null;
-    out.push({ repo: f.repo, ref: f.ref, path: f.path });
+    const entry = { repo: f.repo, ref: f.ref, path: f.path };
+    // Optional snapshot of the file's text, stored so readers don't need to reach GitHub
+    if (f.content !== undefined) {
+      if (typeof f.content !== 'string' || f.content.length > 1000000) return null;
+      total += f.content.length;
+      entry.content = f.content;
+      entry.fetchedAt = Number(f.fetchedAt) || Date.now();
+    }
+    out.push(entry);
   }
-  return out;
+  return total > 3000000 ? null : out;
 }
 
 function cleanName(n) {

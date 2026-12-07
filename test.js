@@ -38,6 +38,11 @@ const md = require('./public/markdown.js');
   r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files }) });
   assert.deepStrictEqual((await r.json()).files, files);
   assert.deepStrictEqual((await (await req('/api/boards/' + id)).json()).files, files, 'reader sees selection');
+  const snap = [{ repo: 'byte-oasis/paste-board', ref: 'main', path: 'run.sh', content: '#!/bin/sh\necho hi\n', fetchedAt: 1 }];
+  r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files: snap }) });
+  assert.strictEqual((await (await req('/api/boards/' + id)).json()).files[0].content, snap[0].content, 'snapshot stored for readers');
+  r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files: [{ ...snap[0], content: 'x'.repeat(1000001) }] }) });
+  assert.strictEqual(r.status, 400, 'oversized snapshot rejected');
   r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files: [{ repo: 'bad repo', ref: 'x', path: 'y' }] }) });
   assert.strictEqual(r.status, 400, 'invalid file entry rejected');
 
