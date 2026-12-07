@@ -68,6 +68,19 @@ function persist() {
 const summary = (b) => ({ id: b.id, name: b.name, format: b.format, updatedAt: b.updatedAt });
 const findBoard = (id) => db.boards.find((b) => b.id === id);
 
+// Repository files picked in write mode: [{ repo: 'owner/name', ref, path }]
+function cleanFiles(list) {
+  if (!Array.isArray(list) || list.length > 100) return null;
+  const out = [];
+  for (const f of list) {
+    if (!f || typeof f.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(f.repo)) return null;
+    if (typeof f.ref !== 'string' || !f.ref || f.ref.length > 200) return null;
+    if (typeof f.path !== 'string' || !f.path || f.path.length > 1000) return null;
+    out.push({ repo: f.repo, ref: f.ref, path: f.path });
+  }
+  return out;
+}
+
 function cleanName(n) {
   if (typeof n !== 'string') return null;
   n = n.trim().slice(0, 80);
@@ -177,6 +190,11 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     if (typeof body.content === 'string') board.content = body.content;
     if (body.format === 'text' || body.format === 'markdown') board.format = body.format;
+    if (body.files !== undefined) {
+      const files = cleanFiles(body.files);
+      if (!files) return send(res, 400, { error: 'Invalid files list (up to 100 entries of {repo, ref, path})' });
+      board.files = files;
+    }
     if (body.name !== undefined) {
       const name = cleanName(body.name);
       if (!name) return send(res, 400, { error: 'Board name cannot be empty' });

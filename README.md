@@ -6,6 +6,7 @@ A self-hosted online pasteboard. Type or paste on one computer, press **Save**, 
 - **Multiple boards.** The input side creates boards (＋ New), renames and deletes them. Every side switches between boards with the dropdown. Each board has its own link (`/#<board-id>`).
 - **Markdown preview.** Set a board to *Markdown* and it is rendered (headings, lists, task lists, tables, code blocks, quotes, links, images). Readers can switch between **Preview** and **Raw**. Raw HTML is shown as text, never run.
 - **Live.** Readers update automatically when the input side saves. The green dot shows the connection.
+- **Repository scripts.** On the input side, **📁 Scripts** opens a picker for any GitHub repository (this one by default). Tick the scripts you want. Readers then see them in the board's **Files** tab, loaded from GitHub and shown as plain text, never run, with a copy button per file and **Copy all**. Each board has its own selection. Only files in public repositories can be shown to readers, and GitHub can take up to 5 minutes to serve a file's newest version.
 - **Two ways to host:** on **GitHub Pages** with no server (boards are stored in this repository), or with the bundled **Node server** (no dependencies, Node.js 18+).
 
 ## Use it on GitHub Pages (no server)

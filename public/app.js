@@ -8,7 +8,7 @@
     viewSeg: $('viewSeg'), format: $('formatSelect'), status: $('status'), copy: $('copyBtn'), save: $('saveBtn'),
     panes: $('panes'), editor: $('editor'), preview: $('preview'), raw: $('raw'), meta: $('meta'),
     keyDialog: $('keyDialog'), keyForm: $('keyForm'), keyInput: $('keyInput'), keyError: $('keyError'), toast: $('toast'),
-    refresh: $('refreshBtn'),
+    refresh: $('refreshBtn'), filesTab: $('filesTab'), filesPane: $('filesPane'), pickFiles: $('pickFilesBtn'),
   };
 
   const backend = window.PasteBackend.create();
@@ -25,6 +25,32 @@
   };
 
   backend.setKey(state.key);
+
+  // Repository scripts: picked in write mode, shown as plain text in the "Files" view
+  const files = window.PasteFiles.create({
+    pane: el.filesPane,
+    defaultRepo: backend.repo || '',
+    getToken: () => (github ? state.key : ''),
+    toast,
+    async onSave(list) {
+      if (!state.writer || !state.board) throw new Error('Unlock writing first.');
+      try {
+        const b = await backend.update(state.board.id, { files: list });
+        state.board.files = b.files;
+        state.board.updatedAt = b.updatedAt;
+      } catch (e) { handleWriteError(e); throw e; }
+      showFiles();
+      renderMeta();
+      toast(list.length ? `${list.length} file${list.length === 1 ? '' : 's'} shown to readers` : 'Files removed from this board');
+      if (list.length) setView('files');
+    },
+  });
+
+  function showFiles() {
+    const list = (state.board && state.board.files) || [];
+    el.filesTab.textContent = list.length ? `Files (${list.length})` : 'Files';
+    files.show(list);
+  }
 
   // Texts that differ between the Node server and GitHub Pages
   if (github) {
@@ -60,7 +86,7 @@
     el.roleBadge.className = 'badge ' + (writer ? 'writer' : 'reader');
     el.editor.readOnly = !writer;
     const v = localStorage.getItem('pasteboard.view.' + (writer ? 'writer' : 'reader'));
-    const valid = writer ? ['edit', 'split', 'preview'] : ['preview', 'raw'];
+    const valid = writer ? ['edit', 'split', 'preview', 'files'] : ['preview', 'raw', 'files'];
     setView(valid.includes(v) ? v : writer ? 'split' : 'preview', false);
   }
 
@@ -129,6 +155,7 @@
     el.preview.className = 'pane preview md';
     el.preview.innerHTML = '<p class="empty">No boards yet. Unlock writing on the input computer to create the first one.</p>';
     el.meta.textContent = '';
+    showFiles();
     markDirty(false);
   }
 
@@ -148,6 +175,7 @@
     state.board = b;
     el.editor.value = b.content;
     el.format.value = b.format;
+    showFiles();
     renderBoards();
     renderOutput();
     renderMeta();
@@ -302,7 +330,7 @@
       },
       onBoard(b) {
         if (!state.board || b.id !== state.board.id) return;
-        if (state.writer && state.dirty) return; // don't clobber local edits
+        if (state.writer && state.dirty) { state.board.files = b.files; showFiles(); return; } // don't clobber local edits
         const changed = b.content !== state.board.content;
         showBoard(b);
         if (changed && !state.writer) {
@@ -329,7 +357,8 @@
   el.deleteBoard.addEventListener('click', deleteBoard);
   el.unlock.addEventListener('click', openKeyDialog);
   el.copy.addEventListener('click', copyContent);
-  el.refresh.addEventListener('click', () => { backend.refresh(true); toast('Checking for updates…'); });
+  el.refresh.addEventListener('click', () => { backend.refresh(true); if (state.view === 'files') files.reload(); toast('Checking for updates…'); });
+  el.pickFiles.addEventListener('click', () => { if (state.board) files.openPicker(state.board.files || []); });
   el.save.addEventListener('click', save);
   el.viewSeg.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) setView(b.dataset.view); });
   el.format.addEventListener('change', () => { markDirty(true); renderOutput(); });

@@ -38,6 +38,7 @@
         <button data-view="split" class="writer-only">Split</button>
         <button data-view="preview">Preview</button>
         <button data-view="raw" class="reader-only">Raw</button>
+        <button data-view="files" id="filesTab">Files</button>
       </div>
 
       <label class="writer-only fmt">
@@ -51,6 +52,7 @@
       <div class="spacer"></div>
 
       <span id="status" class="status"></span>
+      <button id="pickFilesBtn" class="writer-only" title="Choose repository scripts that readers see in the Files tab">📁 Scripts</button>
       <button id="copyBtn" title="Copy the board content to the clipboard">📄 Copy</button>
       <button id="saveBtn" class="writer-only primary" title="Save (Ctrl/⌘+S)">Save</button>
     </div>
@@ -60,6 +62,7 @@
         placeholder="Type or paste here, then press Save (Ctrl/⌘+S).&#10;Other computers opening this page will see it immediately."></textarea>
       <div id="preview" class="pane preview md"></div>
       <pre id="raw" class="pane raw"></pre>
+      <div id="filesPane" class="pane files"></div>
     </div>
 
     <p class="meta" id="meta"></p>
@@ -84,6 +87,7 @@
   <script src="config.js"></script>
   <script src="markdown.js"></script>
   <script src="backend.js"></script>
+  <script src="files.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

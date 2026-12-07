@@ -31,6 +31,16 @@ const md = require('./public/markdown.js');
   assert.strictEqual(r.status, 200);
   assert.strictEqual(await (await req(`/api/boards/${id}/raw`)).text(), '# Hi');
 
+  // repository files selected in write mode
+  const files = [{ repo: 'byte-oasis/paste-board', ref: 'main', path: 'server.js' }];
+  r = await req('/api/boards/' + id, { method: 'PUT', body: JSON.stringify({ files }) });
+  assert.strictEqual(r.status, 401, 'reader cannot select files');
+  r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files }) });
+  assert.deepStrictEqual((await r.json()).files, files);
+  assert.deepStrictEqual((await (await req('/api/boards/' + id)).json()).files, files, 'reader sees selection');
+  r = await req('/api/boards/' + id, { method: 'PUT', headers: W, body: JSON.stringify({ files: [{ repo: 'bad repo', ref: 'x', path: 'y' }] }) });
+  assert.strictEqual(r.status, 400, 'invalid file entry rejected');
+
   // create, rename, delete boards
   const nb = await (await req('/api/boards', { method: 'POST', headers: W, body: '{"name":"Work"}' })).json();
   assert.strictEqual(nb.name, 'Work');

@@ -178,6 +178,14 @@
       if (!b) throw err(404, 'Board not found');
       return b;
     }
+    const cleanFiles = (list) => {
+      if (!Array.isArray(list) || list.length > 100) throw err(400, 'Up to 100 files per board');
+      return list.map((f) => {
+        if (!f || !/^[\w.-]+\/[\w.-]+$/.test(f.repo) || typeof f.ref !== 'string' || !f.ref || f.ref.length > 200 ||
+            typeof f.path !== 'string' || !f.path || f.path.length > 1000) throw err(400, 'Invalid file entry');
+        return { repo: f.repo, ref: f.ref, path: f.path };
+      });
+    };
     const cleanName = (n) => (typeof n === 'string' ? n.trim().slice(0, 80) : '');
 
     async function poll() {
@@ -237,6 +245,7 @@
           const b = find(d.boards, id);
           if (typeof patch.content === 'string') b.content = patch.content;
           if (patch.format === 'text' || patch.format === 'markdown') b.format = patch.format;
+          if (patch.files !== undefined) b.files = cleanFiles(patch.files);
           if (patch.name !== undefined) {
             const name = cleanName(patch.name);
             if (!name) throw err(400, 'Board name cannot be empty');
@@ -244,7 +253,8 @@
           }
           b.updatedAt = Date.now();
           return { ...b };
-        }, `Update board "${patch.name !== undefined ? cleanName(patch.name) : id}"`);
+        }, patch.files !== undefined ? `Select ${patch.files.length} repository file(s) for board ${id}`
+          : `Update board "${patch.name !== undefined ? cleanName(patch.name) : id}"`);
       },
       remove(id) {
         return mutate((d) => {
