@@ -87,7 +87,7 @@
       "content": "Two small things in what I can see:\n\n1. @EnableConfigurationProperties(VaultProperties.class) on HikariConfiguration is redundant. Spring Cloud Vault's VaultAutoConfiguration already registers VaultProperties the same way (L72), and Spring skips a second registration of the same class. It's harmless, but it can come out.\n2. The new error log in CredentialMaintenance loses the stack trace. It logs only the class names. That keeps secrets out of the logs, which matches the rest of the code, but makes an unexpected bug hard to locate. Consider adding log.debug(…, ex) with the full exception, so it's there when debug logging is turned on.",
       "format": "markdown",
       "createdAt": 1796829273897,
-      "updatedAt": 1797586571657,
+      "updatedAt": 1797586575811,
       "files": [
         {
           "repo": "byte-oasis/vault-database-poc",
