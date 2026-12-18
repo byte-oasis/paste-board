@@ -84,10 +84,10 @@
     {
       "id": "4329dfe1ac",
       "name": "Vautl",
-      "content": "",
+      "content": "Fixes\n\nCredentialMaintenance: an exception in a scheduled action is logged instead of disappearing in an unread future; adds capped exponential back-off.\nDatabaseCredentialRotator: lease errors in RENEW mode are logged; stopped state is checked before rotating, so the \"no longer qualifies for rotation\" message only appears when the container refuses; recovery and pool-update retries back off (up to 5 min).\nStaticCredentialRefresher: reads once at startup for a current ttl (the one from spring.config.import is as old as the startup); only re-reads after refused logins are throttled, so a scheduled read can no longer block a rescue re-read.\nVaultTokenLifecycleWatcher: listeners are registered first, and if the startup token lookup fails, the next login becomes the baseline instead of every event being ignored.\nAuto-configuration: clear startup errors for a missing DatabaseCredentialUpdater and a missing Vault property source (listing the Vault sources found); a warning when Vault's connection + read timeout is not below Hikari's connection-timeout; a warning when no Hikari pool is found behind a DataSource proxy.\nRetryOnAuthFailureDataSource: removed an always-true check.\nPOM: configuration processor (IDE metadata for vault.credential.*), Testcontainers and PostgreSQL for tests, and a note that the Jackson/BouncyCastle overrides do not reach consuming apps.",
       "format": "markdown",
       "createdAt": 1796829273897,
-      "updatedAt": 1796829376951,
+      "updatedAt": 1797584057642,
       "files": [
         {
           "repo": "byte-oasis/vault-database-poc",
