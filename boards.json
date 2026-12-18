@@ -84,10 +84,10 @@
     {
       "id": "4329dfe1ac",
       "name": "Vautl",
-      "content": "Fixes\n\nCredentialMaintenance: an exception in a scheduled action is logged instead of disappearing in an unread future; adds capped exponential back-off.\nDatabaseCredentialRotator: lease errors in RENEW mode are logged; stopped state is checked before rotating, so the \"no longer qualifies for rotation\" message only appears when the container refuses; recovery and pool-update retries back off (up to 5 min).\nStaticCredentialRefresher: reads once at startup for a current ttl (the one from spring.config.import is as old as the startup); only re-reads after refused logins are throttled, so a scheduled read can no longer block a rescue re-read.\nVaultTokenLifecycleWatcher: listeners are registered first, and if the startup token lookup fails, the next login becomes the baseline instead of every event being ignored.\nAuto-configuration: clear startup errors for a missing DatabaseCredentialUpdater and a missing Vault property source (listing the Vault sources found); a warning when Vault's connection + read timeout is not below Hikari's connection-timeout; a warning when no Hikari pool is found behind a DataSource proxy.\nRetryOnAuthFailureDataSource: removed an always-true check.\nPOM: configuration processor (IDE metadata for vault.credential.*), Testcontainers and PostgreSQL for tests, and a note that the Jackson/BouncyCastle overrides do not reach consuming apps.",
+      "content": "Two small things in what I can see:\n\n1. @EnableConfigurationProperties(VaultProperties.class) on HikariConfiguration is redundant. Spring Cloud Vault's VaultAutoConfiguration already registers VaultProperties the same way (L72), and Spring skips a second registration of the same class. It's harmless, but it can come out.\n2. The new error log in CredentialMaintenance loses the stack trace. It logs only the class names. That keeps secrets out of the logs, which matches the rest of the code, but makes an unexpected bug hard to locate. Consider adding log.debug(…, ex) with the full exception, so it's there when debug logging is turned on.",
       "format": "markdown",
       "createdAt": 1796829273897,
-      "updatedAt": 1797584057642,
+      "updatedAt": 1797586571657,
       "files": [
         {
           "repo": "byte-oasis/vault-database-poc",
