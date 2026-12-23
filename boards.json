@@ -3,10 +3,10 @@
     {
       "id": "74d7c30df1",
       "name": "Default",
-      "content": "Yes, both are fixed. In each diff the left side is the old commit and the right side is the new one:\n\n**1. The redundant `@EnableConfigurationProperties(VaultProperties.class)`: fixed.** The line is only on the old side (line 126). `HikariConfiguration` still injects `VaultProperties`, and it gets the copy that Spring Cloud Vault's own auto-configuration registers. One thing to know: if an app sets `spring.cloud.vault.enabled=false`, that copy doesn't exist and startup fails for lack of `VaultProperties`. That's fine as long as the starter is meant to require Vault, which it is.\n\n**2. Stack trace in `CredentialMaintenance`: fixed, and done more carefully than I suggested.** The error line still logs only class names. At debug level, `logScheduledFailure` adds the stack frames but not the exception messages, so a secret inside a message can't reach the logs. My suggestion, `log.debug(…, ex)`, would have printed those messages.\n\nThere's one small gap left. `ex.getStackTrace()` only covers the outer exception, not its causes. When a Vault or JDBC error is wrapped, for example an `IllegalStateException` caused by a `VaultException` caused by a `SocketTimeoutException`, the most useful part is in the causes. You can walk the chain and still leave out the messages:\n\n```java\nfor (Throwable t = ex; t != null; t = t.getCause()) {\n    frames.append(t == ex ? \"\" : \"\\nCaused by: \").append(t.getClass().getName());\n    for (StackTraceElement frame : t.getStackTrace()) {\n        frames.append(\"\\n\\tat \").append(frame);\n    }\n    if (t.getCause() == t) break;\n}\n```\n\nWith that change, this commit covers everything from my review that I can see. The two things I still haven't seen are the tests and the POM changes.",
+      "content": "",
       "format": "markdown",
       "createdAt": 1796554411846,
-      "updatedAt": 1797587573789,
+      "updatedAt": 1797993613643,
       "files": [
         {
           "repo": "byte-oasis/vault-database-poc",
